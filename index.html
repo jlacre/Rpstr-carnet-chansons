@@ -36,6 +36,7 @@ i.vc{border-bottom:2px solid var(--ac)}
 .cbd .nx{width:84px;opacity:.75;text-align:center;font-size:12px}.cbd .nx b{color:var(--chord)}
 .cvt label{font-size:14px;display:flex;align-items:center;gap:4px}
 i.cvm{display:inline-block;vertical-align:top;text-align:center}i.cvn{outline:2px solid var(--chord);outline-offset:1px}
+.tri{border:0;background:none;color:var(--chord);font-size:18px;width:30px;min-height:32px;cursor:pointer;align-self:center;flex:none;padding:0}.srw{border-bottom:1px solid var(--line)}.srw>.row{border-bottom:0}.sti{padding:0 12px 10px 42px;display:flex;flex-direction:column;gap:2px}.sti1{padding:7px 0;cursor:pointer;font-size:15px}.sti1 span{color:var(--chord);display:inline-block;width:1.4em}
 .sec-t{color:var(--chord);font-weight:600;margin:16px 12px 6px}
 .grid div{white-space:pre-line}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:0 12px}.grid div span{display:block;color:var(--mut);font-size:12px}
 .song{font-family:ui-monospace,monospace;font-size:15px;padding:8px 12px;overflow-x:auto}
@@ -193,7 +194,7 @@ const prog=S=>[S.items.filter(i=>i.done).length,S.items.length];
 const sessTime=S=>S.day?S.items.reduce((a,i)=>a+logSec(i.sid,S.day),0):0;
 /* barre latérale */
 const NAV=[["list","🎹","Fiches"],["sess","📋","Sessions"],["cal","📅","Calendrier"],["stats","📊","Statistiques"]],GRP={list:"list",show:"list",edit:"list",sess:"sess",sv:"sess",sed:"sess",cal:"cal",stats:"stats"};
-const VER=33;
+const VER=34;
 const wide=()=>matchMedia("(min-width:900px)").matches;
 let sideOpen=wide()&&jget("psr_side")!==0;
 function sideBuild(){if($("#side"))return;const a=document.createElement("aside");a.id="side";document.body.appendChild(a);const s=document.createElement("div");s.id="scrim";s.onclick=()=>{sideOpen=false;sideApply()};document.body.appendChild(s);
@@ -204,24 +205,41 @@ function sideApply(){sideBuild();const now=ymd(),T=sessAll().filter(x=>x.day==no
 function sideToggle(){sideOpen=!sideOpen;if(wide())jset("psr_side",sideOpen?1:0);sideApply()}
 /* écrans */
 function sessRow(S){const [d,t]=prog(S),m=sessTime(S);return `<div class="row" data-sv="${S.id}"><div><b>${esc(S.name||"Session")}</b><small>${S.day?fdate(S.day):"Modèle"} · ${t} fiche${t>1?"s":""}</small></div><div class="st">${t?d+"/"+t:""}${m?"<br><small>"+hm(m)+"</small>":""}</div></div>`}
+const SO=(()=>{try{return new Set(JSON.parse(localStorage.getItem("psr_sopen")||"[]"))}catch(e){return new Set()}})(),saveSO=()=>{try{localStorage.setItem("psr_sopen",JSON.stringify([...SO]))}catch(e){}};
+function sessRowT(S){const [d,t]=prog(S),m=sessTime(S),o=SO.has(S.id);
+ return `<div class="srw"><div class="row" data-sv="${S.id}"><button class="tri" data-tg="${S.id}" type="button" aria-expanded="${o}" aria-label="${o?"Replier":"Déplier"} les fiches">${o?"▾":"▸"}</button><div style="flex:1;min-width:0"><b>${esc(S.name||"Session")}</b><small>${S.day?fdate(S.day):"Modèle"} · ${t} fiche${t>1?"s":""}</small></div><div class="st">${t?d+"/"+t:""}${m?"<br><small>"+hm(m)+"</small>":""}</div></div>${o?`<div class="sti">${S.items.map(it=>{const x=song(it.sid);return `<div class="sti1" data-op2="${it.sid}" data-s="${S.id}"><span>${it.done?"✓":"○"}</span>${x?esc(ico(x)+" "+x.titre):"(fiche supprimée)"}</div>`}).join("")||'<div class="mq">Session vide</div>'}<div><button class="btn sec" data-add2="${S.id}" type="button">＋ Ajouter des fiches</button></div></div>`:""}</div>`}
+function addPick(S,done){let pf="",pq="";const o=document.createElement("div");o.className="mfo",past=!!(S.day&&S.day<ymd());let n=0;
+ o.innerHTML=`<div class="mfc"><div class="mfh"><b>＋ Ajouter à « ${esc(S.name||"Session")} »</b><button type="button" id="apx" aria-label="Fermer">✕</button></div><input type="search" id="apq" placeholder="Rechercher…"><div class="chips"><span class="chip on" data-pf="">Tout</span><span class="chip" data-pf="Chanson">🎵 Morceaux</span><span class="chip" data-pf="Leçon">🎓 Leçons</span></div><label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="apdn" ${past?"checked":""}> Marquer comme faites</label><div id="apl"></div><div class="mq" id="apc"></div><button class="btn" id="apd" type="button">Terminé</button></div>`;
+ document.body.appendChild(o);const close=()=>{o.remove();done&&done()};
+ const pick=()=>{const ql=pq.toLowerCase(),r=db.filter(x=>(!pf||(pf=="Leçon")==isLesson(x))&&(!ql||[x.titre,x.interprete].join(" ").toLowerCase().includes(ql))&&!S.items.some(i=>i.sid==x.id)).sort((a,b)=>(a.titre||"").localeCompare(b.titre||"","fr")).slice(0,40);
+  o.querySelector("#apl").innerHTML=r.map(x=>`<div class="row" data-add="${x.id}"><div><b>${esc(ico(x)+" "+x.titre)}</b><small>${esc(x.interprete||"")}</small></div><div class="st">＋</div></div>`).join("")||'<div class="mq">Aucun résultat.</div>';
+  o.querySelector("#apc").textContent=n?n+" fiche"+(n>1?"s":"")+" ajoutée"+(n>1?"s":""):"";
+  o.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{S.items.push({sid:b.dataset.add,done:o.querySelector("#apdn").checked});n++;saveExt(S.id);syncSoon();pick()})};
+ o.querySelector("#apq").oninput=e=>{pq=e.target.value;pick()};o.querySelectorAll("[data-pf]").forEach(c=>c.onclick=()=>{pf=c.dataset.pf;o.querySelectorAll("[data-pf]").forEach(x=>x.classList.toggle("on",x==c));pick()});
+ o.querySelector("#apx").onclick=close;o.querySelector("#apd").onclick=close;o.onclick=e=>{if(e.target==o)close()};pick()}
 function bindSv(){document.querySelectorAll("[data-sv]").forEach(r=>r.onclick=()=>go({n:"sv",id:r.dataset.sv}))}
 function sessList(){hd("Sessions",null,`<button class="ib" id="sn" aria-label="Nouvelle session">＋</button>`,true);
  const now=ymd(),all=sessAll(),td=all.filter(x=>x.day==now),mo=all.filter(x=>!x.day),ot=all.filter(x=>x.day&&x.day!=now).sort((a,b)=>b.day.localeCompare(a.day)).slice(0,40);
- $("#app").innerHTML=`<div class="sec-t">Aujourd'hui · ${fdate(now)}</div>${td.map(sessRow).join("")||`<div style="padding:0 12px"><button class="btn" id="sct" type="button">Créer la session du jour</button></div>`}
- <div class="sec-t">Modèles</div>${mo.map(sessRow).join("")||'<div class="mq" style="padding:0 12px">Aucun modèle. Depuis une session : « Enregistrer comme modèle ».</div>'}
- <div class="sec-t">Autres jours</div>${ot.map(sessRow).join("")||'<div class="mq" style="padding:0 12px">Rien pour l’instant.</div>'}`;
- bindSv();const c=$("#sct");if(c)c.onclick=()=>go({n:"sed",id:null,day:now});$("#sn").onclick=()=>go({n:"sed",id:null,day:now})}
+ $("#app").innerHTML=`${all.length?'<div class="tools" style="padding:0 12px"><button class="btn sec" id="sxa" type="button">▾ Tout déplier</button><button class="btn sec" id="sxc" type="button">▸ Tout replier</button></div>':""}<div class="sec-t">Aujourd'hui · ${fdate(now)}</div>${td.map(sessRowT).join("")||`<div style="padding:0 12px"><button class="btn" id="sct" type="button">Créer la session du jour</button></div>`}
+ <div class="sec-t">Modèles</div>${mo.map(sessRowT).join("")||'<div class="mq" style="padding:0 12px">Aucun modèle. Depuis une session : « Enregistrer comme modèle ».</div>'}
+ <div class="sec-t">Autres jours</div>${ot.map(sessRowT).join("")||'<div class="mq" style="padding:0 12px">Rien pour l’instant.</div>'}`;
+ bindSv();const rl=()=>{const y=scrollY;sessList();scrollTo(0,y)};
+ document.querySelectorAll("[data-tg]").forEach(b=>b.onclick=e=>{e.stopPropagation();const id=b.dataset.tg;SO.has(id)?SO.delete(id):SO.add(id);saveSO();rl()});
+ document.querySelectorAll("[data-op2]").forEach(b=>b.onclick=()=>go({n:"show",id:b.dataset.op2,t:0,sess:b.dataset.s}));
+ document.querySelectorAll("[data-add2]").forEach(b=>b.onclick=()=>{const S=ext.find(x=>x.id==b.dataset.add2);if(S)addPick(S,rl)});
+ const xa=$("#sxa"),xc=$("#sxc");if(xa)xa.onclick=()=>{[...td,...mo,...ot].forEach(x=>SO.add(x.id));saveSO();rl()};if(xc)xc.onclick=()=>{SO.clear();saveSO();rl()};
+ const c=$("#sct");if(c)c.onclick=()=>go({n:"sed",id:null,day:now});$("#sn").onclick=()=>go({n:"sed",id:null,day:now})}
 const dupName=(n,day)=>/^Session du /.test(n||"")&&day?"Session du "+fdate(day):n;
 function sessView(){const S=ext.find(x=>x.id==view.id&&x._k=="sess");if(!S)return go({n:"sess"});
  hd(S.name||"Session",()=>go({n:"sess"}),`<button class="ib" id="se" aria-label="Modifier">✎</button>`);
  const [d,t]=prog(S),now=ymd(),dflt=!S.day?now:(S.day>=now?addDays(S.day,1):now);
- $("#app").innerHTML=`<div style="padding:8px 12px;color:var(--mut)">${S.day?fdate(S.day):"Modèle (non daté)"} · ${d}/${t} faites${S.day&&sessTime(S)?" · ⏱ "+hm(sessTime(S)):""}</div><div class="pbar"><i style="width:${t?Math.round(d/t*100):0}%"></i></div>
+ $("#app").innerHTML=`<div style="padding:8px 12px;color:var(--mut)">${S.day?fdate(S.day):"Modèle (non daté)"} · ${d}/${t} faites${S.day&&sessTime(S)?" · ⏱ "+hm(sessTime(S)):""}</div><div class="pbar"><i style="width:${t?Math.round(d/t*100):0}%"></i></div><div style="padding:8px 12px"><button class="btn sec" id="sadd" type="button">＋ Ajouter des fiches</button></div>
  ${S.items.map((it,k)=>{const x=song(it.sid);return `<div class="row" style="cursor:default"><button class="ck ${it.done?"on":""}" data-ck="${k}" type="button" aria-label="Fait">${it.done?"✓":""}</button><div style="flex:1;cursor:pointer" data-op="${it.sid}"><b>${x?ico(x)+" "+esc(x.titre):"(fiche supprimée)"}</b><small>${x&&x.duree?"prévu "+esc(x.duree)+" min · ":""}${S.day?hm(logSec(it.sid,S.day)):""}</small>${it.note?`<div style="white-space:pre-line;font-size:14px;margin-top:2px">📝 ${esc(it.note)}</div>`:""}</div><button class="btn sec" data-nt="${k}" type="button" aria-label="Note de session" style="align-self:center">📝</button></div>`}).join("")||'<div class="mq" style="padding:12px">Session vide — touchez ✎ pour ajouter des fiches.</div>'}
  <div class="sec-t">Reproduire</div><div style="padding:0 12px;display:flex;flex-direction:column;gap:8px"><input type="date" id="sd" value="${dflt}"><button class="btn sec" id="srn" type="button">✎ Renommer la session</button><button class="btn sec" id="sdup" type="button">Dupliquer vers cette date (tout à refaire)</button><button class="btn sec" id="srep" type="button">Reporter à cette date les fiches non faites</button>${S.day?'<button class="btn sec" id="stpl" type="button">Enregistrer comme modèle</button>':""}<button class="btn sec" id="sdel" type="button" style="color:var(--ac)">Supprimer cette session</button></div>`;
  document.querySelectorAll("[data-ck]").forEach(b=>b.onclick=()=>{const it=S.items[+b.dataset.ck];it.done=!it.done;saveExt(S.id);syncSoon();sessView()});
  document.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>go({n:"show",id:b.dataset.op,t:0,sess:S.id}));
  document.querySelectorAll("[data-nt]").forEach(b=>b.onclick=()=>noteModal(S,S.items[+b.dataset.nt],sessView));
- $("#se").onclick=()=>go({n:"sed",id:S.id});const dt=()=>$("#sd").value||dflt;
+ $("#sadd").onclick=()=>addPick(S,sessView);$("#se").onclick=()=>go({n:"sed",id:S.id});const dt=()=>$("#sd").value||dflt;
  $("#srn").onclick=()=>{const v=prompt("Nom de la session",S.name||"");if(v===null)return;S.name=v.trim()||(S.day?"Session du "+fdate(S.day):"Modèle");saveExt(S.id);syncSoon();sessView()};
  $("#sdup").onclick=()=>{const N=newSess(dupName(S.name,dt()),dt(),S.items.map(i=>({sid:i.sid,done:false})));syncSoon();go({n:"sv",id:N.id})};
  $("#srep").onclick=()=>{const r=S.items.filter(i=>!i.done);if(!r.length)return alert("Toutes les fiches sont faites.");const N=newSess(dupName(S.name,dt()),dt(),r.map(i=>({sid:i.sid,done:false})));syncSoon();go({n:"sv",id:N.id})};
