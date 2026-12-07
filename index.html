@@ -193,7 +193,7 @@ const prog=S=>[S.items.filter(i=>i.done).length,S.items.length];
 const sessTime=S=>S.day?S.items.reduce((a,i)=>a+logSec(i.sid,S.day),0):0;
 /* barre latérale */
 const NAV=[["list","🎹","Fiches"],["sess","📋","Sessions"],["cal","📅","Calendrier"],["stats","📊","Statistiques"]],GRP={list:"list",show:"list",edit:"list",sess:"sess",sv:"sess",sed:"sess",cal:"cal",stats:"stats"};
-const VER=31;
+const VER=33;
 const wide=()=>matchMedia("(min-width:900px)").matches;
 let sideOpen=wide()&&jget("psr_side")!==0;
 function sideBuild(){if($("#side"))return;const a=document.createElement("aside");a.id="side";document.body.appendChild(a);const s=document.createElement("div");s.id="scrim";s.onclick=()=>{sideOpen=false;sideApply()};document.body.appendChild(s);
@@ -312,7 +312,7 @@ function trx(c,t,pref){const m=c.match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/)
 function tr(c,t){return trx(c,t,ACCP)}
 const FLATMAJ=[5,10,3,8,1];
 function autoPref(txt,d){const k=keyOf(txt);if(!k)return d?"#":null;const pc=(k.i+(d||0)+120)%12,maj=k.min?(pc+3)%12:pc;return FLATMAJ.includes(maj)?"b":"#"}
-function txf(txt,d,pref){return(txt||"").replace(/\[([^\]]+)\]/g,(a,c)=>"["+trx(c.trim(),d,pref)+"]")}
+function txf(txt,d,pref){return(txt||"").replace(/\[([^\]]+)\]|\{([^}]+)\}/g,(a,c1,c2)=>c1!=null?"["+trx(c1.trim(),d,pref)+"]":"{"+trx(c2.trim(),d,pref)+"}")}
 const canonKey=c=>trx(c,0,"#");
 function voicShift(v,d){const o={};for(const k in v){const e=v[k],[nm,ix]=k.split("@");o[canonKey(trx(nm,d,"#"))+(ix!=null?"@"+ix:"")]={l:e.l.map(n=>n+d),r:e.r.map(n=>n+d)}}return o}
 function shiftMeta(o,d){if(o.voic)o.voic=voicShift(o.voic,d);if(o.tkey){const[m,pc]=String(o.tkey).split(":");o.tkey=m+":"+((+pc+d+120)%12)}return o}
@@ -394,9 +394,10 @@ const HARM=(()=>{
   draw()}
  return{mount,play}})();
 
-function keyOf(txt){const m=(txt||"").match(/\[([A-G][#b]?)(m(?!aj))?/);if(!m)return null;const i=N.indexOf(FL[m[1]]||m[1]);return i<0?null:{i,min:!!m[2]}}
+function keyOf(txt){const m=(txt||"").match(/[\[{]([A-G][#b]?)(m(?!aj))?/);if(!m)return null;const i=N.indexOf(FL[m[1]]||m[1]);return i<0?null:{i,min:!!m[2]}}
 const hl=s=>esc(s).replace(/\b(MD|MG)\b/g,'<b class="h$1">$1</b>').replace(/[·─]/g,'<span class="mu">$&</span>');
 function chords(txt,t,lsn){const E=lsn?hl:esc;return (txt||"").split("\n").map(l=>{
+ if(!/\[[^\]]+\]/.test(l)&&/\{[^}]+\}/.test(l)){const q=l.split(/\{([^}]+)\}/);let h="";q.forEach((x,i)=>{if(i%2){const c=tr(x.trim(),t);h+=`<i class="ci" data-c="${esc(c)}">${esc(c)}</i>`}else h+=E(x)});return `<div class="ln">${h}</div>`}
  const p=l.split(/\[([^\]]+)\]/);let h="";
  const only=p.length>1&&p.every((x,i)=>i%2==1||i==0||/^[\s\/|%x\d.\-–]*$/.test(x));
  if(only){h+=E(p[0]);for(let i=1;i<p.length;i+=2){const c=tr(p[i].trim(),t);h+=`<i class="ci" data-c="${esc(c)}">${esc(c)}</i>${E(p[i+1])}`}return `<div class="ln">${h}</div>`}
@@ -405,7 +406,7 @@ function chords(txt,t,lsn){const E=lsn?hl:esc;return (txt||"").split("\n").map(l
  return `<div class="ln">${h}</div>`}).join("")}
 
 /* ===== Conversion grille "accords au-dessus" ({Am} ou Am) -> accords [entre crochets] ===== */
-const hasGrille=x=>/^[ \t]*\{[A-G][^}:]*\}/m.test(x||"");
+const hasGrille=x=>/^[ \t|]*\{[A-G][^}:]*\}/m.test(x||"");
 function grille2cp(txt){
  const CH=/^[A-G][#b♯♭]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|ø|-)?[0-9]*(?:(?:sus|add|maj|dim|aug|b|#)?[0-9]*)*(?:\/[A-G][#b♯♭]?)?$/;
  const toks=l=>{const o=[];const re=/(?:\{([^}]*)\})+|\S+/g;let m;
@@ -417,6 +418,7 @@ function grille2cp(txt){
   const w=l.trim().split(/\s+/);return w.length>0&&w.every(x=>CH.test(x))};
  const lines=String(txt).replace(/\r/g,"").split("\n"),out=[];
  for(let i=0;i<lines.length;i++){const l=lines[i];
+  if(/\|/.test(l)&&/\{[^}]*\}/.test(l)&&!l.replace(/\{[^}]*\}/g,"").replace(/[\s|_]/g,"")){out.push(l.replace(/\{([^}]*)\}/g,"[$1]"));continue}
   if(!isChordLine(l)){out.push(l);continue}
   const cs=toks(l),nx=lines[i+1];
   if(nx!==undefined&&nx.trim()&&!isChordLine(nx)){let ly=nx;
@@ -872,7 +874,7 @@ function show(){
  const i=db.findIndex(s=>s.id==view.id),s=db[i];if(!s)return go({n:"list"});
  if(!view.t0){view.t0=1;view.t=s.tr||0}midTr=view.t||0;vo=null;ACCP=s.acc||(view.t?autoPref(s.accords,view.t):null);
  hd(s.titre,()=>go(view.sess?{n:"sv",id:view.sess}:{n:"list"}),`<button class="ib" id="pv">‹</button><button class="ib" id="nx">›</button><button class="ib" id="ed">✎</button>`);
- const hSeq=isLesson(s)?[]:[...(s.accords||"").matchAll(/\[([^\]]+)\]/g)].map(m=>tr(m[1].trim(),view.t||0)),hOk=hSeq.length>=2;
+ const hSeq=isLesson(s)?[]:[...(s.accords||"").matchAll(/[\[{]([^\]}]+)[\]}]/g)].map(m=>tr(m[1].trim(),view.t||0)),hOk=hSeq.length>=2;
  const F=(l,v)=>v?`<div><span>${l}</span>${esc(v)}</div>`:"",vids=[s.url,s.url2].filter(Boolean);
  $("#app").innerHTML=`<div id="cp" class="cp hide"></div><div class="tmr"><span id="tmc"></span><button class="btn sec" id="tmp" type="button" aria-label="Pause du chrono">⏸</button><button class="btn sec" id="tme" type="button">✎ Temps</button><button class="btn sec" id="mtb" type="button" aria-label="Métronome">♩ Métronome</button><button class="btn sec" id="mtf" type="button" aria-label="Métronome : réglages complets">⚙</button>${view.sess?`<button class="btn" id="tmd" type="button">✓ Fait</button>`:""}</div>${view.sess?`<div class="tmr" id="snr"><span id="snt" style="white-space:pre-line"></span><button class="btn sec" id="sne" type="button">📝 Note de session</button></div>`:""}<div class="sec-t tg" id="tgi"><span id="tga">${infoOpen?"▾":"▸"}</span><b>Informations</b></div><div id="infob" class="${infoOpen?"":"hide"}"><div class="grid">${F("Type",s.type)}${F("Objectif",s.objectif)}${F("Durée prévue",s.duree?s.duree+" min":"")}${F("Interprète",s.interprete)}<div><span>Statut</span><b class="${cls(s.statut)}">${esc(s.statut)}</b></div>${F("Clavier",s.clavier)}${F("Style",s.style)}${F("Registration",s.registration)}${F("Tempo",s.tempo)}${F("Voix 1",s.voix1)}${F("Voix 2",s.voix2)}${F("Date perform.",s.date)}<div><span>Note</span>${"★".repeat(s.note||0)}${"☆".repeat(5-(s.note||0))}</div></div>${s.remarques?`<div class="grid" style="margin-top:8px;grid-template-columns:1fr"><div><span>Remarques</span>${isLesson(s)?hl(s.remarques):esc(s.remarques)}</div></div>`:""}
  ${s.hyperlink?`<div class="sec-t">Lien</div><div style="padding:0 12px"><a href="${esc(s.hyperlink)}" target="_blank" rel="noopener">🔗 ${esc(s.hyperlink.slice(0,60))}</a></div>`:""}</div>
@@ -893,7 +895,7 @@ function show(){
  tmWire(s);if(s.seq)kbInit(s);loadMedia(s);refreshSong(s.id);
  const nav=d=>{const S=view.sess&&ext.find(x=>x.id==view.sess),ids=S&&S.items.filter(x=>song(x.sid)).length>1?S.items.map(x=>x.sid).filter(song):db.map(x=>x.id),k=ids.indexOf(s.id);go({n:"show",id:ids[(k+d+ids.length)%ids.length],t:0,sess:view.sess})};
  $("#pv").onclick=()=>nav(-1);$("#nx").onclick=()=>nav(1);$("#ed").onclick=()=>go({n:"edit",id:s.id});
- const setT=t=>{view.t=t;s.tr=t||undefined;if(!t)delete s.tr;touch(s.id);save();curChord=null;show()};$("#m").onclick=()=>setT(view.t-1);$("#p").onclick=()=>setT(view.t+1);const tk=$("#tk");if(tk)tk.onchange=()=>{const k=keyOf(s.accords),d=(((+tk.value-k.i)%12)+12)%12;setT(d>6?d-12:d)};const t0=$("#t0");if(t0)t0.onclick=()=>setT(0);const tf=$("#tfix");if(tf)tf.onclick=()=>{if(!confirm("Réécrire les accords de la grille dans la tonalité affichée ?"))return;const n=bake(s,view.t);db[i]=n;view.t=0;curChord=null;touch(n.id);save();show()};const ab=$("#acc");if(ab)ab.onclick=()=>{const cur=ACCP||(/\[[^\]]*[A-G]#/.test(s.accords||"")?"#":"b");s.acc=cur=="b"?"#":"b";touch(s.id);save();curChord=null;show()}}
+ const setT=t=>{view.t=t;s.tr=t||undefined;if(!t)delete s.tr;touch(s.id);save();curChord=null;show()};$("#m").onclick=()=>setT(view.t-1);$("#p").onclick=()=>setT(view.t+1);const tk=$("#tk");if(tk)tk.onchange=()=>{const k=keyOf(s.accords),d=(((+tk.value-k.i)%12)+12)%12;setT(d>6?d-12:d)};const t0=$("#t0");if(t0)t0.onclick=()=>setT(0);const tf=$("#tfix");if(tf)tf.onclick=()=>{if(!confirm("Réécrire les accords de la grille dans la tonalité affichée ?"))return;const n=bake(s,view.t);db[i]=n;view.t=0;curChord=null;touch(n.id);save();show()};const ab=$("#acc");if(ab)ab.onclick=()=>{const cur=ACCP||(/[\[{][^\]}]*[A-G]#/.test(s.accords||"")?"#":"b");s.acc=cur=="b"?"#":"b";touch(s.id);save();curChord=null;show()}}
 const FD=[["titre","Titre *"],["interprete","Interprète"],["style","Style"],["registration","Registration"],["tempo","Tempo","number"],["voix1","Voix 1"],["voix2","Voix 2"],["date","Date perform.","date"],["url","URL vidéo 1"],["url2","URL vidéo 2"],["hyperlink","Lien"]];
 function edit(){
  const s=view.id?bake({...db.find(x=>x.id==view.id)}):{id:"n"+Date.now(),type:view.type||"Chanson",statut:"A voir",note:0,accords:"",ajout:ymd()};const isNew=!view.id;
@@ -918,7 +920,7 @@ function edit(){
  let eacc=s.acc||null;const eta_=$("#f_accords"),eKey=()=>{const k=keyOf(eta_.value),sel=$("#etk"),lb=sel.parentNode;if(!k){lb.style.display="none";return}lb.style.display="flex";sel.innerHTML=KN.map((n,j)=>`<option value="${j}" ${j==k.i?"selected":""}>${n}${k.min?"m":""}</option>`).join("")},
   eT=d=>{if(!d)return;eta_.value=txf(eta_.value,d,eacc||autoPref(eta_.value,d));shiftMeta(s,d);eKey()};
  $("#etm").onclick=()=>eT(-1);$("#etp").onclick=()=>eT(1);$("#etk").onchange=e=>{const k=keyOf(eta_.value);if(!k)return;const d=(((+e.target.value-k.i)%12)+12)%12;eT(d>6?d-12:d)};
- $("#eta").onclick=()=>{const T=eta_.value,sh=/\[[^\]]*[A-G]#/.test(T),fl=/\[[A-G]b|\/[A-G]b/.test(T);eacc=sh?"b":fl?"#":(eacc=="b"?"#":"b");eta_.value=txf(T,0,eacc)};eta_.addEventListener("input",eKey);eKey();
+ $("#eta").onclick=()=>{const T=eta_.value,sh=/[\[{][^\]}]*[A-G]#/.test(T),fl=/[\[{][A-G]b|\/[A-G]b/.test(T);eacc=sh?"b":fl?"#":(eacc=="b"?"#":"b");eta_.value=txf(T,0,eacc)};eta_.addEventListener("input",eKey);eKey();
  const cvt=()=>{const ta=$("#f_accords");if(hasGrille(ta.value))ta.value=grille2cp(ta.value)};
  $("#f_type").onchange=e=>$("#lex").classList.toggle("hide",e.target.value!="Leçon");
  $("#cvg").onclick=()=>{const ta=$("#f_accords");ta.value=grille2cp(ta.value)};
